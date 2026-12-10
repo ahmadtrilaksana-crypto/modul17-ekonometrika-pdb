@@ -864,7 +864,8 @@ def run_simultaneous_mining_gdp_simulation(
     base_minerba_sum_2026 = (
         base_comp_2026["pdb_hulu_thn"] + base_comp_2026["pdb_hilir_thn"] + base_comp_2026["spillover_thn"]
     )
-    base_non_minerba_2026 = (pdb_2025_thn * 1.0518) - base_minerba_sum_2026
+    base_growth_2026_pct = float(last_row.get("Pertumbuhan_PDB_Persen", 5.47))
+    base_non_minerba_2026 = (pdb_2025_thn * (1.0 + base_growth_2026_pct / 100.0)) - base_minerba_sum_2026
 
     # Deteksi intensitas akselerasi hilirisasi & makro untuk menghitung compounding rate multi-tahun
     def _calc_annual_non_minerba_compounding(p: dict) -> float:
