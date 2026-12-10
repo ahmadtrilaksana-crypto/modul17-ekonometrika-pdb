@@ -281,35 +281,57 @@ def fetch_bps_pdb_growth(api_key: str, domain: str = "0000", timeout: float = 5.
         if not vv:
             vv = "99003"
 
-        # Cari turvar = y-on-y (fallback 5)
+        # Cari turvar = y-on-y (fallback 5) dan c-to-c (fallback 3)
         tv = None
+        tv_c2c = None
         for item in js_d.get("turvar", []):
             lbl = str(item.get("label", "")).lower()
             if "y-on-y" in lbl or "tahun sebelumnya" in lbl:
                 tv = str(item.get("val"))
-                break
+            elif "c-to-c" in lbl or "kumulatif" in lbl:
+                tv_c2c = str(item.get("val"))
         if not tv:
             tv = "5"
+        if not tv_c2c:
+            tv_c2c = "3"
 
-        # Cari triwulan terbaru (Triwulan IV -> III -> II -> I, abaikan Tahunan)
+        # Kumpulkan semua triwulan yang tersedia (Q1, Q2, Q3, Q4)
         turtahun_list = [
             tt for tt in js_d.get("turtahun", [])
             if "triwulan" in str(tt.get("label", "")).lower()
         ]
-        turtahun_list.sort(key=lambda x: int(x.get("val", 0)), reverse=True)
+        turtahun_list.sort(key=lambda x: int(x.get("val", 0)))
+
+        q_map_roman = {"triwulan i": "Q1", "triwulan ii": "Q2", "triwulan iii": "Q3", "triwulan iv": "Q4"}
+        quarters = {}
+        latest_val = None
+        latest_period = None
+        latest_c2c = None
 
         for tt in turtahun_list:
+            lbl_low = str(tt.get("label", "")).strip().lower()
+            q_code = q_map_roman.get(lbl_low)
             k = f"{vv}{vid}{tv}{th_id}{tt['val']}"
-            if k in dc:
+            if k in dc and q_code:
                 val_f = round(float(dc[k]), 2)
-                period_str = f"{th_label} {tt.get('label', '')}".strip()
-                return {
-                    "status": "live",
-                    "growth_pct": val_f,
-                    "period": period_str,
-                    "var_id": vid,
-                    "source": f"BPS Web API Resmi ({period_str})",
-                }
+                quarters[q_code] = val_f
+                latest_val = val_f
+                latest_period = f"{th_label} {tt.get('label', '')}".strip()
+                k_c2c = f"{vv}{vid}{tv_c2c}{th_id}{tt['val']}"
+                if k_c2c in dc:
+                    latest_c2c = round(float(dc[k_c2c]), 2)
+
+        if latest_val is not None:
+            return {
+                "status": "live",
+                "growth_pct": latest_val,
+                "period": latest_period,
+                "year": th_label,
+                "quarters": quarters,
+                "c_to_c": latest_c2c,
+                "var_id": vid,
+                "source": f"BPS Web API Resmi ({latest_period})",
+            }
 
         return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: data triwulan belum tersedia"}
     except Exception as e:
