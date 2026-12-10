@@ -755,6 +755,42 @@ with tabs[0]:
         f"🎯 Ringkasan Eksekutif: Proyeksi PDB Indonesia Tahun {selected_target_year} & Validasi Akurasi Model (2025–2030)"
     )
 
+    # PANEL AKTUAL BPS (Q1-Q3) VS PROYEKSI Q4 & FULL-YEAR 2026
+    bps_info_dash = st.session_state.get("bps_live_cache", {})
+    bps_q_dash = bps_info_dash.get("quarters") or {"Q1": 5.61, "Q2": 5.29, "Q3": 5.47}
+    bps_c2c_dash = bps_info_dash.get("c_to_c")
+    bps_c2c_val = float(bps_c2c_dash) if bps_c2c_dash is not None else 5.45
+    q1_act = float(bps_q_dash.get("Q1", 5.61))
+    q2_act = float(bps_q_dash.get("Q2", 5.29))
+    q3_act = float(bps_q_dash.get("Q3", 5.47))
+    q4_act = bps_q_dash.get("Q4", None)
+    sim_delta_2026 = float(sem_res["multiyear_scen"][2026]["growth_pct"]) - float(sem_res["multiyear_base"][2026]["growth_pct"])
+    q4_nowcast = round(float(q4_act), 2) if q4_act is not None else round(q3_act + sim_delta_2026, 2)
+    fy_2026_proj = round((q1_act + q2_act + q3_act + q4_nowcast) / 4.0, 2)
+
+    q_c1, q_c2, q_c3, q_c4 = st.columns(4)
+    q_c1.metric(
+        "Aktual BPS Q3 2026 (YoY)",
+        f"{q3_act:.2f}%",
+        delta=f"Q1: {q1_act:.2f}% | Q2: {q2_act:.2f}% | c-to-c: {bps_c2c_val:.2f}%",
+        delta_color="off",
+    )
+    q_c2.metric(
+        "Proyeksi Q4 2026 (Nowcast)" if q4_act is None else "Aktual BPS Q4 2026 (YoY)",
+        f"{q4_nowcast:.2f}%",
+        delta=f"{q4_nowcast - q3_act:+.2f}% vs Aktual Q3",
+    )
+    q_c3.metric(
+        "Proyeksi Total Full-Year 2026",
+        f"{fy_2026_proj:.2f}%",
+        delta=f"{fy_2026_proj - q3_act:+.2f}% vs Q3 (Q1–Q3 Aktual + Q4*)",
+    )
+    q_c4.metric(
+        "Plan / Target RPJMN 2029",
+        "8.00%",
+        delta=f"Gap vs FY 2026: {fy_2026_proj - 8.00:+.2f}%",
+    )
+
     # BAR TOMBOL CEPAT SIMULASI TARGET AKSELERASI PERTUMBUHAN 8,00% (RPJMN 2029) VS KONDISI AKTUAL LIVE
     ac_col1, ac_col2, ac_col3 = st.columns([1.45, 1.15, 1.8])
     with ac_col1:
