@@ -915,6 +915,15 @@ with tabs[0]:
     # BARIS GRAFIK UTAMA: SPEEDOMETER PREDIKSI TAHUN TERPILIH (SKALA 9.0%) + GAMBAR 2 PETA JALAN 2018–2030 DENGAN LABEL %
     col_gauge, col_fan = st.columns([1, 1.55])
     with col_gauge:
+        m_act, m_proj, m_plan = st.columns(3)
+        m_act.metric("Aktual BPS (Live)", f"{base_yr['growth_pct']:.2f}%")
+        m_proj.metric(
+            f"Proyeksi ({selected_target_year})",
+            f"{scen_yr['growth_pct']:.2f}%",
+            delta=f"{scen_yr['growth_pct'] - base_yr['growth_pct']:+.2f}% vs Aktual",
+        )
+        m_plan.metric(f"Plan / Target ({selected_target_year})", f"{asta_yr['growth_pct']:.2f}%")
+
         fig_gauge = go.Figure(
             go.Indicator(
                 mode="gauge+number+delta",
@@ -928,10 +937,10 @@ with tabs[0]:
                 },
                 title={
                     "text": (
-                        f"<b>Speedometer Proyeksi Pertumbuhan PDB {selected_target_year} (%)</b>"
-                        f"<br><span style='font-size:0.78em;color:#94a3b8'>Baseline Live: {base_yr['growth_pct']:.2f}% | Target Akselerasi 2029: 8.00%</span>"
+                        f"<b>Speedometer Aktual vs Proyeksi PDB {selected_target_year} (%)</b>"
+                        f"<br><span style='font-size:0.76em;color:#94a3b8'>Aktual BPS: {base_yr['growth_pct']:.2f}% | Proyeksi: {scen_yr['growth_pct']:.2f}% | Plan 2029: 8.00%</span>"
                     ),
-                    "font": {"size": 14},
+                    "font": {"size": 13.5},
                 },
                 gauge={
                     "axis": {"range": [3.5, 9.0], "tickwidth": 1},
@@ -950,7 +959,7 @@ with tabs[0]:
                 },
             )
         )
-        fig_gauge.update_layout(template="plotly_dark", height=320, margin=dict(l=25, r=25, t=60, b=20))
+        fig_gauge.update_layout(template="plotly_dark", height=300, margin=dict(l=25, r=25, t=65, b=15))
         st.plotly_chart(fig_gauge, use_container_width=True)
 
         scen_summary_df = pd.DataFrame([
@@ -1062,13 +1071,16 @@ with tabs[0]:
                 name="⚪ Simulasi Tanpa Hilirisasi (Hanya Ekspor Bijih Mentah)",
             )
         )
+        st.markdown(
+            "**📈 Gambar 2 — Peta Jalan PDB Indonesia 2018–2030: Aktual vs Proyeksi & Lintasan Target Akselerasi 8%**"
+        )
         fig_proj.update_layout(
-            title="📈 Gambar 2 — Peta Jalan PDB Indonesia 2018–2030: Lengkap dengan Label % Kenaikan YoY & Lintasan Target Akselerasi 8%",
             yaxis_title="PDB Riil Tahunan (Triliun Rupiah)",
             xaxis_title="Tahun Historis (2018–2025) & Proyeksi Jangka Menengah (2026–2030)",
             template="plotly_dark",
-            height=485,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+            height=500,
+            margin=dict(l=20, r=20, t=80, b=45),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=10.5)),
         )
         st.plotly_chart(fig_proj, use_container_width=True)
 
