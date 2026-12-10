@@ -951,22 +951,42 @@ with tabs[0]:
     # BARIS GRAFIK UTAMA: SPEEDOMETER PREDIKSI TAHUN TERPILIH (SKALA 9.0%) + GAMBAR 2 PETA JALAN 2018–2030 DENGAN LABEL %
     col_gauge, col_fan = st.columns([1, 1.55])
     with col_gauge:
+        if int(selected_target_year) == 2026:
+            asta_delta_2026 = float(asta_yr["growth_pct"]) - float(base_yr["growth_pct"])
+            q4_plan_2026 = round(float(q4_act), 2) if q4_act is not None else round(q3_act + asta_delta_2026, 2)
+            fy_plan_2026 = round((q1_act + q2_act + q3_act + q4_plan_2026) / 4.0, 2)
+            gauge_actual_val = q3_act
+            gauge_proj_val = fy_2026_proj
+            gauge_plan_val = fy_plan_2026
+            gauge_actual_lbl = "Aktual BPS Q3 (Live)"
+            gauge_proj_lbl = "Proyeksi FY 2026"
+            gauge_plan_lbl = "Plan FY (2026)"
+            gauge_sub = f"Aktual Q3: {q3_act:.2f}% | Proyeksi FY 2026: {fy_2026_proj:.2f}% (Q4*: {q4_nowcast:.2f}%) | Plan 2029: 8.00%"
+        else:
+            gauge_actual_val = float(base_yr["growth_pct"])
+            gauge_proj_val = float(scen_yr["growth_pct"])
+            gauge_plan_val = float(asta_yr["growth_pct"])
+            gauge_actual_lbl = "Baseline Live"
+            gauge_proj_lbl = f"Proyeksi ({selected_target_year})"
+            gauge_plan_lbl = f"Plan / Target ({selected_target_year})"
+            gauge_sub = f"Baseline: {gauge_actual_val:.2f}% | Proyeksi: {gauge_proj_val:.2f}% | Plan 2029: 8.00%"
+
         m_act, m_proj, m_plan = st.columns(3)
-        m_act.metric("Aktual BPS (Live)", f"{base_yr['growth_pct']:.2f}%")
+        m_act.metric(gauge_actual_lbl, f"{gauge_actual_val:.2f}%")
         m_proj.metric(
-            f"Proyeksi ({selected_target_year})",
-            f"{scen_yr['growth_pct']:.2f}%",
-            delta=f"{scen_yr['growth_pct'] - base_yr['growth_pct']:+.2f}% vs Aktual",
+            gauge_proj_lbl,
+            f"{gauge_proj_val:.2f}%",
+            delta=f"{gauge_proj_val - gauge_actual_val:+.2f}% vs Aktual",
         )
-        m_plan.metric(f"Plan / Target ({selected_target_year})", f"{asta_yr['growth_pct']:.2f}%")
+        m_plan.metric(gauge_plan_lbl, f"{gauge_plan_val:.2f}%")
 
         fig_gauge = go.Figure(
             go.Indicator(
                 mode="gauge+number+delta",
-                value=scen_yr["growth_pct"],
+                value=gauge_proj_val,
                 number={"suffix": "%", "font": {"size": 42, "color": "#38bdf8"}},
                 delta={
-                    "reference": base_yr["growth_pct"],
+                    "reference": gauge_actual_val,
                     "increasing": {"color": "#10b981"},
                     "decreasing": {"color": "#f43f5e"},
                     "valueformat": ".2f",
@@ -974,7 +994,7 @@ with tabs[0]:
                 title={
                     "text": (
                         f"<b>Speedometer Aktual vs Proyeksi PDB {selected_target_year} (%)</b>"
-                        f"<br><span style='font-size:0.76em;color:#94a3b8'>Aktual BPS: {base_yr['growth_pct']:.2f}% | Proyeksi: {scen_yr['growth_pct']:.2f}% | Plan 2029: 8.00%</span>"
+                        f"<br><span style='font-size:0.74em;color:#94a3b8'>{gauge_sub}</span>"
                     ),
                     "font": {"size": 13.5},
                 },
