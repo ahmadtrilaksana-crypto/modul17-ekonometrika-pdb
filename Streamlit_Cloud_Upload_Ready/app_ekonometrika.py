@@ -707,6 +707,7 @@ tabs = st.tabs([
     "🔬 7. Uji Stasioneritas (ADF)",
     "📈 8. Regresi OLS, ARDL/ECM & VECM",
     "📖 9. Panduan Lengkap & Kamus",
+    "🌐 10. Simulator KBLI (A–U) Global",
 ])
 
 # -----------------------------------------------------------------------------
@@ -1024,13 +1025,13 @@ with tabs[0]:
             },
             title=f"1. Struktur 100% PDB Menurut Seluruh Lapangan Usaha BPS (KBLI A–U, Tahun {selected_target_year})",
             template="plotly_dark",
-            height=440,
+            height=495,
         )
         fig_nat_sec.update_traces(texttemplate="%{text:.2f}%", textposition="outside")
         fig_nat_sec.update_layout(
             xaxis_range=[0, max(sec_plot_df["Porsi terhadap PDB Nasional (%)"]) * 1.22],
-            legend=dict(orientation="h", yanchor="bottom", y=-0.32, xanchor="left", x=0),
-            margin=dict(l=10, r=25, t=45, b=90),
+            legend=dict(orientation="h", yanchor="top", y=-0.16, xanchor="left", x=0, font=dict(size=10.5)),
+            margin=dict(l=10, r=25, t=45, b=125),
         )
         st.plotly_chart(fig_nat_sec, use_container_width=True)
 
@@ -2752,3 +2753,129 @@ with tabs[7]:
 # -----------------------------------------------------------------------------
 with tabs[8]:
     render_panduan_lengkap()
+
+# -----------------------------------------------------------------------------
+# TAB 10: SIMULATOR KBLI (A–U) GLOBAL (DORONG SEKTOR MANA -> HASIL PDB BERAPA)
+# -----------------------------------------------------------------------------
+with tabs[9]:
+    st.subheader("🌐 Simulator KBLI (A–U) Global: Atur Pertumbuhan Tiap Sektor & Hitung Dampak PDB Nasional")
+    st.markdown(
+        "Pilih sektor lapangan usaha KBLI (A–U) mana yang ingin dibesarkan atau ditahan laju pertumbuhannya. "
+        "Mesin menghitung otomatis berdasarkan **bobot porsi riil masing-masing sektor terhadap 100% PDB Nasional**."
+    )
+
+    kbli_base_df = nat_sector_overview["sector_df"].copy()
+
+    def _reset_kbli_sliders():
+        for idx_k, row_k in kbli_base_df.iterrows():
+            st.session_state[f"kbli_sl_{idx_k}"] = float(row_k["Laju Pertumbuhan Sektoral (% YoY)"])
+
+    def _preset_kbli_8pct():
+        for idx_k, row_k in kbli_base_df.iterrows():
+            bg = float(row_k["Laju Pertumbuhan Sektoral (% YoY)"])
+            sec_nm = str(row_k["Kategori KBLI / Sektor BPS"])
+            if "Logam Dasar" in sec_nm or "Smelter" in sec_nm:
+                st.session_state[f"kbli_sl_{idx_k}"] = min(25.0, round(bg + 7.5, 2))
+            elif "Spillover" in sec_nm or "Konstruksi" in sec_nm:
+                st.session_state[f"kbli_sl_{idx_k}"] = min(25.0, round(bg + 3.5, 2))
+            else:
+                st.session_state[f"kbli_sl_{idx_k}"] = min(25.0, round(bg + 2.0, 2))
+
+    kb_b1, kb_b2, _ = st.columns([1.2, 1.4, 2.0])
+    with kb_b1:
+        st.button("⚪ Reset ke Baseline Sektor", use_container_width=True, on_click=_reset_kbli_sliders, key="btn_kbli_reset")
+    with kb_b2:
+        st.button("🚀 Simulasi Dorong Menuju ~8%", type="primary", use_container_width=True, on_click=_preset_kbli_8pct, key="btn_kbli_8pct")
+
+    st.markdown("#### 🎛️ Atur Target Laju Pertumbuhan Tiap Sektor KBLI (% YoY):")
+    kbli_col1, kbli_col2 = st.columns(2)
+    kbli_sim_rows = []
+    tot_base_weight_g = 0.0
+    tot_sim_weight_g = 0.0
+    tot_base_rp = 0.0
+    tot_delta_rp = 0.0
+
+    for idx_k, row_k in kbli_base_df.iterrows():
+        sec_name = str(row_k["Kategori KBLI / Sektor BPS"])
+        share_pct = float(row_k["Porsi terhadap PDB Nasional (%)"])
+        base_val_rp = float(row_k["Nilai PDB Riil (Triliun Rp)"])
+        base_g = float(row_k["Laju Pertumbuhan Sektoral (% YoY)"])
+
+        target_col = kbli_col1 if idx_k % 2 == 0 else kbli_col2
+        with target_col:
+            sim_g = st.slider(
+                f"{sec_name} (Porsi: {share_pct:.2f}% | Base: {base_g:.2f}%)",
+                min_value=-5.0,
+                max_value=25.0,
+                value=base_g,
+                step=0.1,
+                key=f"kbli_sl_{idx_k}",
+            )
+
+        delta_g = sim_g - base_g
+        delta_rp = base_val_rp * (delta_g / 100.0)
+        sim_val_rp = base_val_rp + delta_rp
+        contrib_nat_pct = (share_pct / 100.0) * sim_g
+
+        tot_base_weight_g += (share_pct / 100.0) * base_g
+        tot_sim_weight_g += contrib_nat_pct
+        tot_base_rp += base_val_rp
+        tot_delta_rp += delta_rp
+
+        kbli_sim_rows.append({
+            "Sektor KBLI / Lapangan Usaha": sec_name,
+            "Porsi PDB (%)": round(share_pct, 2),
+            "Laju Baseline (%)": round(base_g, 2),
+            "Laju Simulasi (%)": round(sim_g, 2),
+            "Kontribusi ke Pertumbuhan PDB (% Poin)": round(contrib_nat_pct, 3),
+            "Tambahan PDB (Triliun Rp)": round(delta_rp, 2),
+            "Nilai PDB Simulasi (Triliun Rp)": round(sim_val_rp, 2),
+        })
+
+    # Kalibrasi ke laju pertumbuhan baseline nasional agar selaras dengan model makro utama
+    kbli_calib_offset = float(base_yr["growth_pct"]) - tot_base_weight_g
+    nat_base_g_kbli = round(tot_base_weight_g + kbli_calib_offset, 2)
+    nat_sim_g_kbli = round(tot_sim_weight_g + kbli_calib_offset, 2)
+    nat_sim_rp_kbli = round(tot_base_rp + tot_delta_rp, 1)
+
+    st.markdown("---")
+    km1, km2, km3, km4 = st.columns(4)
+    km1.metric("Pertumbuhan PDB Baseline", f"{nat_base_g_kbli:.2f}%", delta=f"Rp {tot_base_rp:,.1f} T", delta_color="off")
+    km2.metric(
+        "Proyeksi PDB (Simulasi KBLI)",
+        f"{nat_sim_g_kbli:.2f}%",
+        delta=f"{nat_sim_g_kbli - nat_base_g_kbli:+.2f}% vs Baseline",
+    )
+    km3.metric(
+        "Tambahan Nilai PDB Nasional",
+        f"{tot_delta_rp:+,.1f} T",
+        delta=f"Total PDB: Rp {nat_sim_rp_kbli:,.1f} T",
+    )
+    km4.metric(
+        "Posisi vs Target 8,00%",
+        "TEMBUS >= 8,00%" if nat_sim_g_kbli >= 8.0 else f"Gap {nat_sim_g_kbli - 8.00:+.2f}%",
+        delta="Target RPJMN 2029: 8.00%",
+        delta_color="off",
+    )
+
+    kbli_res_df = pd.DataFrame(kbli_sim_rows)
+    kc_chart, kc_tbl = st.columns([1.15, 1.35])
+    with kc_chart:
+        fig_kbli_contrib = px.bar(
+            kbli_res_df.sort_values("Kontribusi ke Pertumbuhan PDB (% Poin)", ascending=True),
+            x="Kontribusi ke Pertumbuhan PDB (% Poin)",
+            y="Sektor KBLI / Lapangan Usaha",
+            orientation="h",
+            text="Kontribusi ke Pertumbuhan PDB (% Poin)",
+            color="Tambahan PDB (Triliun Rp)",
+            color_continuous_scale="Tealgrn",
+            title="Kontribusi Tiap Sektor KBLI terhadap Pertumbuhan PDB Nasional (% Poin)",
+            template="plotly_dark",
+            height=460,
+        )
+        fig_kbli_contrib.update_traces(texttemplate="%{text:.2f}%", textposition="outside")
+        fig_kbli_contrib.update_layout(margin=dict(l=10, r=25, t=45, b=30))
+        st.plotly_chart(fig_kbli_contrib, use_container_width=True)
+    with kc_tbl:
+        st.markdown("**📋 Tabel Rincian Dampak Simulasi KBLI (A–U) terhadap PDB Nasional:**")
+        st.dataframe(kbli_res_df, use_container_width=True, hide_index=True, height=430)
