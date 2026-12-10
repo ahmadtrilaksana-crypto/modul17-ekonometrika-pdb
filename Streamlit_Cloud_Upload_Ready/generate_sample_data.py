@@ -352,7 +352,8 @@ def generate_macro_dataset(end_year: int = None, end_quarter: int = None) -> pd.
         else:
             pdb_growth[i] = round(((pdb_riil[i] - pdb_riil[i - 4]) / pdb_riil[i - 4]) * 100.0, 2)
     if n >= 67:
-        pdb_growth[61:67] = [5.05, 5.08, 5.11, 5.14, 5.15, 5.18]
+        pdb_growth[61:67] = [5.05, 5.08, 5.11, 5.61, 5.29, 5.47]
+        pdb_riil[66] = round(pdb_riil[62] * 1.0547, 2)
 
     df = pd.DataFrame({
         "Periode": periods,

@@ -52,7 +52,7 @@ from generate_sample_data import (
     build_annual_rkab_realization_history_df,
     generate_macro_dataset,
 )
-from live_market_data import fetch_live_macro_commodity_quotes
+from live_market_data import fetch_live_macro_commodity_quotes, fetch_bps_pdb_growth
 from panduan_kamus import render_panduan_lengkap
 from report_paper_generator import (
     AUTHOR_FULL,
@@ -427,6 +427,39 @@ if use_live_in_dataset and "Kurs_USD_IDR" in raw_df.columns:
     for col_key, q_info in quotes.items():
         if col_key in raw_df.columns:
             raw_df.loc[last_idx, col_key] = q_info["value"]
+
+# Sinkronkan Pertumbuhan PDB resmi dari BPS Web API (opsional jika API Key tersedia)
+try:
+    default_bps_key = st.secrets.get("BPS_API_KEY", "c3ea0a5e27325a0220767dc02db4fc6968853baaf34a695689cc592f334d5966")
+except Exception:
+    default_bps_key = "c3ea0a5e27325a0220767dc02db4fc6968853baaf34a695689cc592f334d5966"
+
+with st.sidebar.expander("🏛️ Integrasi BPS Web API (PDB Resmi)", expanded=False):
+    bps_api_key = st.text_input(
+        "BPS API Key (webapi.bps.go.id):",
+        value=default_bps_key,
+        type="password",
+        help="Daftar gratis di webapi.bps.go.id untuk menarik angka rilis PDB kuartalan BPS secara otomatis.",
+    )
+    if bps_api_key.strip():
+        if "bps_live_cache" not in st.session_state or st.session_state.get("bps_key_used") != bps_api_key.strip():
+            st.session_state["bps_live_cache"] = fetch_bps_pdb_growth(bps_api_key.strip())
+            st.session_state["bps_key_used"] = bps_api_key.strip()
+        bps_res = st.session_state["bps_live_cache"]
+        if bps_res.get("status") == "live" and bps_res.get("growth_pct") is not None:
+            bps_g = float(bps_res["growth_pct"])
+            raw_df = raw_df.copy()
+            last_idx = raw_df.index[-1]
+            if "Pertumbuhan_PDB_Persen" in raw_df.columns:
+                raw_df.loc[last_idx, "Pertumbuhan_PDB_Persen"] = bps_g
+            if "PDB_Riil_Triliun_Rp" in raw_df.columns and len(raw_df) >= 5:
+                prev_yr_pdb = float(raw_df.iloc[-5]["PDB_Riil_Triliun_Rp"])
+                raw_df.loc[last_idx, "PDB_Riil_Triliun_Rp"] = round(prev_yr_pdb * (1.0 + bps_g / 100.0), 2)
+            st.success(f"✅ Live BPS: {bps_g:.2f}% ({bps_res.get('source', 'BPS API')})")
+        else:
+            st.warning(f"⚠️ {bps_res.get('source', 'Gagal terhubung ke BPS')}. Menggunakan baseline 5.40%.")
+    else:
+        st.caption("ℹ️ Menggunakan baseline kalibrasi Q3 = 5.40%. Masukkan API Key BPS di atas untuk sinkronisasi otomatis.")
 
 # Siapkan sim_base_df yang menggabungkan data upload manual dengan kolom standar bila ada kolom yang tidak diikutsertakan
 sim_base_df = default_ref_df.copy()

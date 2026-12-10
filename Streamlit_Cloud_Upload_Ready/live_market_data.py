@@ -226,3 +226,91 @@ def fetch_live_macro_commodity_quotes() -> dict:
         "quotes": quotes,
         "rkab_lifting_live": rkab_live,
     }
+
+
+def fetch_bps_pdb_growth(api_key: str, domain: str = "0000", timeout: float = 5.0) -> dict:
+    """
+    Menarik data laju pertumbuhan PDB nasional terbaru (y-on-y %) secara langsung
+    dari BPS Web API resmi (webapi.bps.go.id) untuk variabel [Seri 2010] Laju Pertumbuhan PDB (var=104).
+    Mengembalikan dict dengan status 'live' jika berhasil, atau 'fallback' jika gagal.
+    """
+    key = (api_key or "").strip()
+    if not key:
+        return {"status": "no_key", "growth_pct": None, "period": None, "source": "Belum ada API Key BPS"}
+
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    vid = "104"
+    try:
+        # 1. Ambil daftar tahun (th_id) yang tersedia untuk var=104
+        th_url = f"https://webapi.bps.go.id/v1/api/list/model/th/domain/{domain}/var/{vid}/key/{key}/"
+        req_th = urllib.request.Request(th_url, headers=headers)
+        with urllib.request.urlopen(req_th, timeout=timeout) as resp_th:
+            js_th = json.loads(resp_th.read().decode("utf-8"))
+        if js_th.get("status") != "OK" or not isinstance(js_th.get("data"), list) or len(js_th["data"]) < 2:
+            return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: daftar tahun tidak tersedia"}
+
+        th_list = sorted(js_th["data"][1], key=lambda x: int(x.get("th_id", 0)))
+        if not th_list:
+            return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: tahun kosong"}
+
+        latest_th = th_list[-1]
+        th_id = str(latest_th["th_id"])
+        th_label = str(latest_th.get("th", ""))
+
+        # 2. Ambil data untuk var=104 dan th terbaru
+        data_url = (
+            f"https://webapi.bps.go.id/v1/api/list/model/data/lang/ind/domain/{domain}"
+            f"/var/{vid}/th/{th_id}/key/{key}/"
+        )
+        req_d = urllib.request.Request(data_url, headers=headers)
+        with urllib.request.urlopen(req_d, timeout=timeout) as resp_d:
+            js_d = json.loads(resp_d.read().decode("utf-8"))
+        if js_d.get("status") != "OK":
+            return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: status bukan OK"}
+
+        dc = js_d.get("datacontent") or {}
+        if not isinstance(dc, dict) or not dc:
+            return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: datacontent kosong"}
+
+        # Cari vervar = C. PRODUK DOMESTIK BRUTO (fallback 99003)
+        vv = None
+        for item in js_d.get("vervar", []):
+            lbl = str(item.get("label", "")).lower()
+            if "produk domestik bruto" in lbl:
+                vv = str(item.get("val"))
+        if not vv:
+            vv = "99003"
+
+        # Cari turvar = y-on-y (fallback 5)
+        tv = None
+        for item in js_d.get("turvar", []):
+            lbl = str(item.get("label", "")).lower()
+            if "y-on-y" in lbl or "tahun sebelumnya" in lbl:
+                tv = str(item.get("val"))
+                break
+        if not tv:
+            tv = "5"
+
+        # Cari triwulan terbaru (Triwulan IV -> III -> II -> I, abaikan Tahunan)
+        turtahun_list = [
+            tt for tt in js_d.get("turtahun", [])
+            if "triwulan" in str(tt.get("label", "")).lower()
+        ]
+        turtahun_list.sort(key=lambda x: int(x.get("val", 0)), reverse=True)
+
+        for tt in turtahun_list:
+            k = f"{vv}{vid}{tv}{th_id}{tt['val']}"
+            if k in dc:
+                val_f = round(float(dc[k]), 2)
+                period_str = f"{th_label} {tt.get('label', '')}".strip()
+                return {
+                    "status": "live",
+                    "growth_pct": val_f,
+                    "period": period_str,
+                    "var_id": vid,
+                    "source": f"BPS Web API Resmi ({period_str})",
+                }
+
+        return {"status": "fallback", "growth_pct": None, "period": None, "source": "BPS Web API: data triwulan belum tersedia"}
+    except Exception as e:
+        return {"status": "fallback", "growth_pct": None, "period": None, "source": f"BPS Web API tidak merespons ({e})"}
