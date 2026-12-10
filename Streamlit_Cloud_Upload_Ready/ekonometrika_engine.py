@@ -1105,9 +1105,9 @@ def run_simultaneous_mining_gdp_simulation(
     multiyear_base[2025]["pdb_total_triliun"] = tot_act_2025
     multiyear_base[2025]["growth_pct"] = avg_act_g_2025
     multiyear_scen[2025] = _compute_blocks_for_year(scen, 2025, pdb_2024_thn, is_asta_cita=scen_is_asta_cita)
-    if custom_scenario is None or scen_is_asta_cita:
-        multiyear_scen[2025]["pdb_total_triliun"] = tot_pred_2025
-        multiyear_scen[2025]["growth_pct"] = avg_pred_g_2025
+    # Tahun 2025 adalah tahun historis/backtest (proyeksi simulasi dimulai 2026–2030)
+    multiyear_scen[2025]["pdb_total_triliun"] = tot_pred_2025
+    multiyear_scen[2025]["growth_pct"] = avg_pred_g_2025
     multiyear_opt[2025] = _compute_blocks_for_year(opt_params, 2025, pdb_2024_thn)
     multiyear_pes[2025] = _compute_blocks_for_year(pes_params, 2025, pdb_2024_thn)
     multiyear_asta[2025] = _compute_blocks_for_year(asta_cita_params, 2025, pdb_2024_thn, is_asta_cita=True)
