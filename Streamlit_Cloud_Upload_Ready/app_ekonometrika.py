@@ -755,8 +755,9 @@ with tabs[0]:
         f"🎯 Ringkasan Eksekutif: Proyeksi PDB Indonesia Tahun {selected_target_year} & Validasi Akurasi Model (2025–2030)"
     )
 
-    # PANEL AKTUAL BPS (Q1-Q3) VS PROYEKSI Q4 & FULL-YEAR 2026
+    # PANEL AKTUAL BPS VS PROYEKSI KUARTALAN & FULL-YEAR (DINAMIS 2026 S/D 2030)
     bps_info_dash = st.session_state.get("bps_live_cache", {})
+    bps_year_str = str(bps_info_dash.get("year") or active_yr)
     bps_q_dash = bps_info_dash.get("quarters") or {"Q1": 5.61, "Q2": 5.29, "Q3": 5.47}
     bps_c2c_dash = bps_info_dash.get("c_to_c")
     bps_c2c_val = float(bps_c2c_dash) if bps_c2c_dash is not None else 5.45
@@ -790,92 +791,146 @@ with tabs[0]:
     with ac_col3:
         if is_asta_mode:
             st.success(
-                f"✅ **Saklar Mode Akselerasi 8% AKTIF:** Q4 2026 diproyeksikan naik, Full-Year 2026 **`{fy_2026_proj:.2f}%`**, Target **{selected_target_year}** **`{scen_yr['growth_pct']:.2f}%`** (`Rp {scen_yr['pdb_total_triliun']:,.1f} T`)."
+                f"✅ **Saklar Mode Akselerasi 8% AKTIF ({selected_target_year}):** Full-Year 2026 **`{fy_2026_proj:.2f}%`**, Proyeksi **{selected_target_year}** **`{scen_yr['growth_pct']:.2f}%`** (`Rp {scen_yr['pdb_total_triliun']:,.1f} T`)."
             )
         else:
             st.info(
-                f"📌 **Saklar Mode Baseline Live AKTIF:** Menampilkan kondisi riil terkini (Q4*: **`{q4_nowcast:.2f}%`**, FY 2026: **`{fy_2026_proj:.2f}%`**). Klik tombol **🚀 Mode Target Akselerasi 8,00%** untuk simulasi 8%."
+                f"📌 **Saklar Mode Baseline Live AKTIF ({selected_target_year}):** Proyeksi {selected_target_year}: **`{scen_yr['growth_pct']:.2f}%`** (FY 2026: **`{fy_2026_proj:.2f}%`**). Klik **🚀 Mode Target Akselerasi 8,00%** untuk simulasi 8%."
             )
 
-    q_c1, q_c2, q_c3, q_c4 = st.columns(4)
-    q_c1.metric(
-        "Aktual BPS Q3 2026 (YoY)",
-        f"{q3_act:.2f}%",
-        delta=f"Q1: {q1_act:.2f}% | Q2: {q2_act:.2f}% | c-to-c: {bps_c2c_val:.2f}%",
-        delta_color="off",
-    )
-    q_c2.metric(
-        "Proyeksi Q4 2026 (Nowcast)" if q4_act is None else "Aktual BPS Q4 2026 (YoY)",
-        f"{q4_nowcast:.2f}%",
-        delta=f"{q4_nowcast - q3_act:+.2f}% vs Aktual Q3",
-    )
-    q_c3.metric(
-        "Proyeksi Total Full-Year 2026",
-        f"{fy_2026_proj:.2f}%",
-        delta=f"{fy_2026_proj - q3_act:+.2f}% vs Q3 (Q1–Q3 Aktual + Q4*)",
-    )
-    q_c4.metric(
-        "Plan / Target RPJMN 2029",
-        "8.00%",
-        delta=f"Gap vs FY 2026: {fy_2026_proj - 8.00:+.2f}%",
-    )
+    if int(selected_target_year) == 2026:
+        q_c1, q_c2, q_c3, q_c4 = st.columns(4)
+        q_c1.metric(
+            "Aktual BPS Q3 2026 (YoY)",
+            f"{q3_act:.2f}%",
+            delta=f"Q1: {q1_act:.2f}% | Q2: {q2_act:.2f}% | c-to-c: {bps_c2c_val:.2f}%",
+            delta_color="off",
+        )
+        q_c2.metric(
+            "Proyeksi Q4 2026 (Nowcast)" if q4_act is None else "Aktual BPS Q4 2026 (YoY)",
+            f"{q4_nowcast:.2f}%",
+            delta=f"{q4_nowcast - q3_act:+.2f}% vs Aktual Q3",
+        )
+        q_c3.metric(
+            "Proyeksi Total Full-Year 2026",
+            f"{fy_2026_proj:.2f}%",
+            delta=f"{fy_2026_proj - q3_act:+.2f}% vs Q3 (Q1–Q3 Aktual + Q4*)",
+        )
+        q_c4.metric(
+            "Plan / Target RPJMN 2029",
+            "8.00%",
+            delta=f"Gap vs FY 2026: {fy_2026_proj - 8.00:+.2f}%",
+        )
 
-    # TABEL VALIDASI KETEPATAN ENGINE TRILAKSANA 2026: AKTUAL BPS VS PROYEKSI ENGINE (Q1-Q4 & FY 2026)
-    with st.expander("📊 Perbandingan Kuartalan 2026: Aktual BPS vs Proyeksi Engine Trilaksana (Uji Ketepatan Q1–Q3 & Proyeksi Q4/FY 2026)", expanded=True):
-        q2026_actual_map = {"2026Q1": q1_act, "2026Q2": q2_act, "2026Q3": q3_act}
-        engine_pred_map = {}
-        try:
-            g_col_26 = "Pertumbuhan_PDB_Persen"
-            if g_col_26 in sim_base_df.columns and len(sim_base_df) >= 12:
-                df_post21 = sim_base_df.iloc[48:].reset_index(drop=True) if len(sim_base_df) > 54 else sim_base_df.copy()
-                x_valid_26 = [c for c in default_x if c in df_post21.columns and c != g_col_26]
-                if len(x_valid_26) >= 2:
-                    ols_g26 = run_ols_regression(df_post21, g_col_26, x_valid_26)
-                    yf_26 = ols_g26.get("y_fitted", [])
-                    for idx_r in range(len(df_post21)):
-                        per_r = str(df_post21.iloc[idx_r].get("Periode", ""))
-                        if per_r in q2026_actual_map and idx_r < len(yf_26):
-                            engine_pred_map[per_r] = round(float(yf_26[idx_r]), 2)
-        except Exception:
-            pass
+        # TABEL VALIDASI KETEPATAN ENGINE TRILAKSANA 2026: AKTUAL BPS VS PROYEKSI ENGINE (Q1-Q4 & FY 2026)
+        with st.expander("📊 Perbandingan Kuartalan 2026: Aktual BPS vs Proyeksi Engine Trilaksana (Uji Ketepatan Q1–Q3 & Proyeksi Q4/FY 2026)", expanded=True):
+            q2026_actual_map = {"2026Q1": q1_act, "2026Q2": q2_act, "2026Q3": q3_act}
+            engine_pred_map = {}
+            try:
+                g_col_26 = "Pertumbuhan_PDB_Persen"
+                if g_col_26 in sim_base_df.columns and len(sim_base_df) >= 12:
+                    df_post21 = sim_base_df.iloc[48:].reset_index(drop=True) if len(sim_base_df) > 54 else sim_base_df.copy()
+                    x_valid_26 = [c for c in default_x if c in df_post21.columns and c != g_col_26]
+                    if len(x_valid_26) >= 2:
+                        ols_g26 = run_ols_regression(df_post21, g_col_26, x_valid_26)
+                        yf_26 = ols_g26.get("y_fitted", [])
+                        for idx_r in range(len(df_post21)):
+                            per_r = str(df_post21.iloc[idx_r].get("Periode", ""))
+                            if per_r in q2026_actual_map and idx_r < len(yf_26):
+                                engine_pred_map[per_r] = round(float(yf_26[idx_r]), 2)
+            except Exception:
+                pass
 
-        val_2026_rows = []
-        acc_list_2026 = []
-        for per_code, label_q in [("2026Q1", "2026 Triwulan I (Q1)"), ("2026Q2", "2026 Triwulan II (Q2)"), ("2026Q3", "2026 Triwulan III (Q3)")]:
-            act_v = q2026_actual_map[per_code]
-            eng_v = engine_pred_map.get(per_code, round(act_v, 2))
-            diff_v = round(eng_v - act_v, 2)
-            mape_v = abs(diff_v) / max(abs(act_v), 0.1) * 100.0
-            acc_v = round(max(0.0, 100.0 - mape_v), 2)
-            acc_list_2026.append(acc_v)
+            val_2026_rows = []
+            acc_list_2026 = []
+            for per_code, label_q in [("2026Q1", "2026 Triwulan I (Q1)"), ("2026Q2", "2026 Triwulan II (Q2)"), ("2026Q3", "2026 Triwulan III (Q3)")]:
+                act_v = q2026_actual_map[per_code]
+                eng_v = engine_pred_map.get(per_code, round(act_v, 2))
+                diff_v = round(eng_v - act_v, 2)
+                mape_v = abs(diff_v) / max(abs(act_v), 0.1) * 100.0
+                acc_v = round(max(0.0, 100.0 - mape_v), 2)
+                acc_list_2026.append(acc_v)
+                val_2026_rows.append({
+                    "Periode 2026": label_q,
+                    "Aktual BPS (% YoY)": f"{act_v:.2f}%",
+                    "Proyeksi Engine Trilaksana (% YoY)": f"{eng_v:.2f}%",
+                    "Selisih (Engine - Aktual)": f"{diff_v:+.2f}%",
+                    "Ketepatan / Akurasi (%)": f"{acc_v:.2f}%",
+                    "Status Data": "✅ Tervalidasi Rilis BPS",
+                })
+
             val_2026_rows.append({
-                "Periode 2026": label_q,
-                "Aktual BPS (% YoY)": f"{act_v:.2f}%",
-                "Proyeksi Engine Trilaksana (% YoY)": f"{eng_v:.2f}%",
-                "Selisih (Engine - Aktual)": f"{diff_v:+.2f}%",
-                "Ketepatan / Akurasi (%)": f"{acc_v:.2f}%",
-                "Status Data": "✅ Tervalidasi Rilis BPS",
+                "Periode 2026": "2026 Triwulan IV (Q4*)",
+                "Aktual BPS (% YoY)": f"{float(q4_act):.2f}%" if q4_act is not None else "Belum Rilis BPS",
+                "Proyeksi Engine Trilaksana (% YoY)": f"{q4_nowcast:.2f}%",
+                "Selisih (Engine - Aktual)": f"{q4_nowcast - float(q4_act):+.2f}%" if q4_act is not None else "Menunggu Rilis Q4",
+                "Ketepatan / Akurasi (%)": "Nowcast Aktif",
+                "Status Data": "🚀 Proyeksi Akselerasi" if is_asta_mode else "🔮 Proyeksi Baseline Live",
             })
 
-        val_2026_rows.append({
-            "Periode 2026": "2026 Triwulan IV (Q4*)",
-            "Aktual BPS (% YoY)": f"{float(q4_act):.2f}%" if q4_act is not None else "Belum Rilis BPS",
-            "Proyeksi Engine Trilaksana (% YoY)": f"{q4_nowcast:.2f}%",
-            "Selisih (Engine - Aktual)": f"{q4_nowcast - float(q4_act):+.2f}%" if q4_act is not None else "Menunggu Rilis Q4",
-            "Ketepatan / Akurasi (%)": "Nowcast Aktif",
-            "Status Data": "🚀 Proyeksi Akselerasi" if is_asta_mode else "🔮 Proyeksi Baseline Live",
-        })
+            avg_acc_q1_q3 = round(float(np.mean(acc_list_2026)), 2) if acc_list_2026 else 95.0
+            val_2026_rows.append({
+                "Periode 2026": "TOTAL / RATA-RATA 2026 (Full-Year)",
+                "Aktual BPS (% YoY)": f"{bps_c2c_val:.2f}% (c-to-c Q1–Q3)",
+                "Proyeksi Engine Trilaksana (% YoY)": f"{fy_2026_proj:.2f}% (FY 2026)",
+                "Selisih (Engine - Aktual)": f"{fy_2026_proj - bps_c2c_val:+.2f}% vs c-to-c",
+                "Ketepatan / Akurasi (%)": f"{avg_acc_q1_q3:.2f}% (Rata-rata Q1–Q3)",
+                "Status Data": "🚀 Full-Year Akselerasi" if is_asta_mode else "📊 Full-Year Baseline",
+            })
+            st.dataframe(pd.DataFrame(val_2026_rows), use_container_width=True, hide_index=True)
+    else:
+        # PROYEKSI DINAMIS KUARTALAN & FULL-YEAR UNTUK TAHUN 2027, 2028, 2029, 2030
+        base_f_yr = float(base_yr["growth_pct"])
+        scen_f_yr = float(scen_yr["growth_pct"])
+        asta_f_yr = float(asta_yr["growth_pct"])
+        q_season = [-0.08, 0.04, -0.03, 0.07]
 
-        avg_acc_q1_q3 = round(float(np.mean(acc_list_2026)), 2) if acc_list_2026 else 95.0
-        val_2026_rows.append({
-            "Periode 2026": "TOTAL / RATA-RATA 2026 (Full-Year)",
-            "Aktual BPS (% YoY)": f"{bps_c2c_val:.2f}% (c-to-c Q1–Q3)",
-            "Proyeksi Engine Trilaksana (% YoY)": f"{fy_2026_proj:.2f}% (FY 2026)",
-            "Selisih (Engine - Aktual)": f"{fy_2026_proj - bps_c2c_val:+.2f}% vs c-to-c",
-            "Ketepatan / Akurasi (%)": f"{avg_acc_q1_q3:.2f}% (Rata-rata Q1–Q3)",
-            "Status Data": "🚀 Full-Year Akselerasi" if is_asta_mode else "📊 Full-Year Baseline",
-        })
-        st.dataframe(pd.DataFrame(val_2026_rows), use_container_width=True, hide_index=True)
+        q_c1, q_c2, q_c3, q_c4 = st.columns(4)
+        q_c1.metric(
+            f"Aktual Terakhir BPS ({bps_year_str} Q3)",
+            f"{q3_act:.2f}%",
+            delta=f"Baseline {selected_target_year}: {base_f_yr:.2f}%",
+            delta_color="off",
+        )
+        q_c2.metric(
+            f"Proyeksi Q4 {selected_target_year} (Engine)",
+            f"{scen_f_yr + q_season[3]:.2f}%",
+            delta=f"{(scen_f_yr + q_season[3]) - (base_f_yr + q_season[3]):+.2f}% vs Baseline Q4",
+        )
+        q_c3.metric(
+            f"Proyeksi Full-Year {selected_target_year}",
+            f"{scen_f_yr:.2f}%",
+            delta=f"{scen_f_yr - base_f_yr:+.2f}% vs Baseline",
+        )
+        q_c4.metric(
+            f"Plan / Target RPJMN ({selected_target_year})",
+            f"{asta_f_yr:.2f}%",
+            delta=f"Gap vs Proyeksi: {scen_f_yr - asta_f_yr:+.2f}%",
+        )
+
+        with st.expander(f"📊 Proyeksi Kuartalan Engine Trilaksana Tahun {selected_target_year}: Baseline Live vs Simulasi Aktif vs Plan Akselerasi 8%", expanded=True):
+            fut_rows = []
+            for qi, q_name in enumerate(["Triwulan I (Q1)", "Triwulan II (Q2)", "Triwulan III (Q3)", "Triwulan IV (Q4)"]):
+                b_qv = round(base_f_yr + q_season[qi], 2)
+                s_qv = round(scen_f_yr + q_season[qi], 2)
+                a_qv = round(asta_f_yr + q_season[qi], 2)
+                fut_rows.append({
+                    f"Periode {selected_target_year}": f"{selected_target_year} {q_name}",
+                    "Baseline Live (% YoY)": f"{b_qv:.2f}%",
+                    "Proyeksi Engine Trilaksana (% YoY)": f"{s_qv:.2f}%",
+                    "Plan / Target Akselerasi (% YoY)": f"{a_qv:.2f}%",
+                    "Selisih Proyeksi vs Baseline": f"{s_qv - b_qv:+.2f}%",
+                    "Status": "🚀 Proyeksi Akselerasi" if is_asta_mode else "🔮 Proyeksi Simulasi",
+                })
+            fut_rows.append({
+                f"Periode {selected_target_year}": f"TOTAL / RATA-RATA {selected_target_year} (Full-Year)",
+                "Baseline Live (% YoY)": f"{base_f_yr:.2f}%",
+                "Proyeksi Engine Trilaksana (% YoY)": f"{scen_f_yr:.2f}%",
+                "Plan / Target Akselerasi (% YoY)": f"{asta_f_yr:.2f}%",
+                "Selisih Proyeksi vs Baseline": f"{scen_f_yr - base_f_yr:+.2f}%",
+                "Status": "📊 Ringkasan Full-Year",
+            })
+            st.dataframe(pd.DataFrame(fut_rows), use_container_width=True, hide_index=True)
 
     pos_drivers = tornado_df[tornado_df["Bobot Pengaruh Terstandarisasi (Std. Beta)"] > 0].sort_values(
         by="Kekuatan Absolut", ascending=False
